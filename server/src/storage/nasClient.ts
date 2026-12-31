@@ -57,6 +57,9 @@ function getSmbUncRoot(cfg: NasConfig): string {
 }
 
 async function ensureSmbMapped(cfg: NasConfig): Promise<string> {
+  if (process.env.NAS_LOCAL_MOUNT && fs.existsSync(process.env.NAS_LOCAL_MOUNT)) {
+    return process.env.NAS_LOCAL_MOUNT;
+  }
   const unc = getSmbUncRoot(cfg);
   if (process.platform === 'win32') {
     const args = ['use', unc];
@@ -80,6 +83,10 @@ export async function testNasConnection(cfg: NasConfig): Promise<{ ok: boolean; 
   }
 
   try {
+    if (cfg.protocol === 'smb' && process.env.NAS_LOCAL_MOUNT && fs.existsSync(process.env.NAS_LOCAL_MOUNT)) {
+      fs.readdirSync(process.env.NAS_LOCAL_MOUNT);
+      return { ok: true, message: `Kết nối NAS Share trực tiếp thành công (${process.env.NAS_LOCAL_MOUNT})` };
+    }
     await checkTcpPort(cfg.host.trim(), cfg.port);
 
     if (cfg.protocol === 'webdav') {

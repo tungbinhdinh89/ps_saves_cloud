@@ -8,6 +8,10 @@ dist/
 server/dist/
 web/dist/
 ps5-agent/dist/*.elf
+ps5-pkg/build/
+ps5-pkg/dist/
+ps5-pkg/eboot.bin
+ps5-pkg/pkg.gp4
 
 # Runtime data, SQLite DB, backups, OAuth tokens & credentials
 data/

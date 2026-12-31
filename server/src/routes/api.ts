@@ -457,7 +457,9 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
   const getOAuthRedirectUri = (req: { headers: Record<string, unknown> }, provider: 'google' | 'onedrive') => {
     const rawHost = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'localhost:3001');
     const normalizedHost = rawHost.replace(/^127\.0\.0\.1:/, 'localhost:').replace(/^localhost:5173$/, 'localhost:3001');
-    return `http://${normalizedHost}/api/oauth/${provider}/callback`;
+    const protoHeader = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase();
+    const proto = protoHeader === 'https' ? 'https' : 'http';
+    return `${proto}://${normalizedHost}/api/oauth/${provider}/callback`;
   };
 
   app.get('/api/oauth/google/url', async (req, reply) => {

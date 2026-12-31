@@ -373,46 +373,64 @@ import type { RemoteBackupEntry } from './nasClient.js';
 
 export async function scanGoogleDriveBackups(): Promise<RemoteBackupEntry[]> {
   const token = await getValidGoogleToken();
-  const params = new URLSearchParams({
-    q: "name = 'manifest.json' and trashed = false",
-    fields: 'files(id,name,parents)',
-    pageSize: '200',
-  });
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = (await res.json()) as { files?: Array<{ id: string; parents?: string[] }> };
-  if (!res.ok) throw new Error(`Google Drive scan failed: ${JSON.stringify(data)}`);
+  const manifests: Array<{ id: string; parentId: string }> = [];
+  const zipByParent = new Map<string, string>();
 
-  const results: RemoteBackupEntry[] = [];
-  for (const f of data.files ?? []) {
-    const parentId = f.parents?.[0];
-    if (!parentId) continue;
-    try {
-      const mRes = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!mRes.ok) continue;
-      const manifest = (await mRes.json()) as BackupManifest;
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      q: "(name = 'manifest.json' or name = 'save_decrypted.zip') and trashed = false",
+      fields: 'nextPageToken,files(id,name,parents)',
+      pageSize: '1000',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await res.json()) as {
+      nextPageToken?: string;
+      files?: Array<{ id: string; name: string; parents?: string[] }>;
+    };
+    if (!res.ok) throw new Error(`Google Drive scan failed: ${JSON.stringify(data)}`);
 
-      const zParams = new URLSearchParams({
-        q: `'${parentId}' in parents and name = 'save_decrypted.zip' and trashed = false`,
-        fields: 'files(id)',
-        pageSize: '1',
-      });
-      const zRes = await fetch(`https://www.googleapis.com/drive/v3/files?${zParams.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const zData = (await zRes.json()) as { files?: Array<{ id: string }> };
-      const zipId = zData.files?.[0]?.id;
-      if (zipId) {
-        results.push({ source: 'gdrive', manifest, zipFileId: zipId });
+    for (const f of data.files ?? []) {
+      const parentId = f.parents?.[0];
+      if (!parentId) continue;
+      if (f.name === 'save_decrypted.zip') {
+        zipByParent.set(parentId, f.id);
+      } else if (f.name === 'manifest.json') {
+        manifests.push({ id: f.id, parentId });
       }
-    } catch {
-      // skip invalid
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+
+  const matched = manifests.filter((m) => zipByParent.has(m.parentId));
+  const results: RemoteBackupEntry[] = [];
+  const BATCH_SIZE = 15;
+  for (let i = 0; i < matched.length; i += BATCH_SIZE) {
+    const batch = matched.slice(i, i + BATCH_SIZE);
+    const settled = await Promise.all(
+      batch.map(async (m) => {
+        try {
+          const mRes = await fetch(`https://www.googleapis.com/drive/v3/files/${m.id}?alt=media`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!mRes.ok) return null;
+          const manifest = (await mRes.json()) as BackupManifest;
+          const zipId = zipByParent.get(m.parentId);
+          if (!zipId || !manifest?.titleId) return null;
+          return { source: 'gdrive' as const, manifest, zipFileId: zipId };
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const item of settled) {
+      if (item) results.push(item);
     }
   }
-  return results.sort((a, b) => b.manifest.createdAt.localeCompare(a.manifest.createdAt));
+  return results.sort((a, b) => (b.manifest.createdAt || '').localeCompare(a.manifest.createdAt || ''));
 }
 
 export async function downloadGoogleDriveZip(fileId: string): Promise<Buffer> {
