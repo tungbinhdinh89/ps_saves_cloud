@@ -426,7 +426,8 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/autosync/trigger', async () => {
     const status = await runAutoSyncOnce();
-    return { status };
+    const job = status.activeJobId ? getJob(status.activeJobId) : null;
+    return { status, job };
   });
 
   // ── NAS Endpoints (SMB / WebDAV) ──

@@ -139,6 +139,8 @@ export default function App() {
   const [terminalHeight, setTerminalHeight] = useState(120);
   const terminalEndRef = React.useRef<HTMLDivElement | null>(null);
   const [activeJob, setActiveJob] = useState<JobProgress | null>(null);
+  const [jobPopupOpen, setJobPopupOpen] = useState(false);
+  const [jobHistoryLines, setJobHistoryLines] = useState<string[]>([]);
 
   useEffect(() => {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -207,6 +209,8 @@ export default function App() {
         const data = await res.json();
         setActiveJob(data.job);
         setTerminalMsg(data.job.message);
+        const line = data.job.currentFile ? `${data.job.message} [${data.job.currentFile}]` : data.job.message;
+        setJobHistoryLines((prev) => (prev[prev.length - 1] === line ? prev : [...prev.slice(-60), line]));
         if (data.job.status !== 'running') {
           if (data.job.errors?.length > 0) {
             pushLog(`Error: ${data.job.errors[0]}`, true);
@@ -452,6 +456,8 @@ export default function App() {
     if (res.ok && data.job) {
       setNowTick(Date.now());
       setActiveJob(data.job);
+      setJobHistoryLines([data.job.message]);
+      setJobPopupOpen(true);
     }
   };
 
@@ -487,6 +493,8 @@ export default function App() {
     if (res.ok && data.job) {
       setNowTick(Date.now());
       setActiveJob(data.job);
+      setJobHistoryLines([data.job.message]);
+      setJobPopupOpen(true);
     }
   };
 
@@ -539,6 +547,8 @@ export default function App() {
     if (res.ok && data.job) {
       setNowTick(Date.now());
       setActiveJob(data.job);
+      setJobHistoryLines([data.job.message]);
+      setJobPopupOpen(true);
     }
   };
 
@@ -1416,6 +1426,12 @@ export default function App() {
               onChange={setStorageConfig}
               onSaved={loadSettings}
               onLog={pushLog}
+              onJobStarted={(job) => {
+                setNowTick(Date.now());
+                setActiveJob(job);
+                setJobHistoryLines([job.message]);
+                setJobPopupOpen(true);
+              }}
             />
           )}
         </main>
@@ -1613,6 +1629,120 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* SYNC / BACKUP / RESTORE PROGRESS POPUP MODAL */}
+      {activeJob && jobPopupOpen && (() => {
+        const startMs = new Date(activeJob.startedAt).getTime();
+        const endMs = activeJob.finishedAt ? new Date(activeJob.finishedAt).getTime() : nowTick;
+        const elapsedMs = Math.max(0, endMs - startMs);
+        const pct = activeJob.total > 0 ? Math.round((activeJob.completed / activeJob.total) * 100) : 0;
+        const remainPct = Math.max(0, 100 - pct);
+        const etaMs =
+          activeJob.status === 'running' && activeJob.completed > 0
+            ? (elapsedMs / activeJob.completed) * (activeJob.total - activeJob.completed)
+            : 0;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-xl bg-[#0e0e18] border border-indigo-500/40 rounded-2xl p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {activeJob.status === 'running' ? (
+                    <Loader2 className="w-6 h-6 text-indigo-400 animate-spin shrink-0" />
+                  ) : activeJob.status === 'completed' ? (
+                    <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-6 h-6 text-rose-400 shrink-0" />
+                  )}
+                  <div>
+                    <h3 className="text-base font-bold text-white">
+                      {activeJob.type === 'restore' ? 'Tiến trình Restore' : 'Tiến trình Backup / Sync'}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {activeJob.status === 'running'
+                        ? 'Đang xử lý tuần tự từng file save...'
+                        : activeJob.message}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right font-mono">
+                  <div className="text-2xl font-extrabold text-indigo-300">{pct}%</div>
+                  <div className="text-[11px] text-slate-400">Còn lại: {remainPct}%</div>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    activeJob.status === 'failed'
+                      ? 'bg-rose-500'
+                      : activeJob.status === 'completed'
+                        ? 'bg-emerald-500'
+                        : 'bg-indigo-500'
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+
+              {/* Stats Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono">
+                <div className="p-2.5 rounded-xl bg-[#141422] border border-white/10">
+                  <div className="text-[10px] text-slate-400">Số lượng</div>
+                  <div className="text-white font-bold mt-0.5">{activeJob.completed} / {activeJob.total}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#141422] border border-white/10">
+                  <div className="text-[10px] text-slate-400">Dung lượng</div>
+                  <div className="text-white font-bold mt-0.5">{formatBytes(activeJob.bytesTransferred ?? 0)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#141422] border border-white/10">
+                  <div className="text-[10px] text-slate-400">Đã chạy</div>
+                  <div className="text-emerald-300 font-bold mt-0.5">{formatDuration(elapsedMs)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#141422] border border-white/10">
+                  <div className="text-[10px] text-slate-400">Còn lại (ETA)</div>
+                  <div className="text-amber-300 font-bold mt-0.5">
+                    {activeJob.status === 'running'
+                      ? activeJob.completed > 0
+                        ? `~${formatDuration(etaMs)}`
+                        : 'Đang tính...'
+                      : '00:00'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Current File & Live File Log */}
+              <div className="bg-[#08080f] border border-white/10 rounded-xl p-3 space-y-2">
+                <div className="text-xs font-mono text-indigo-300 truncate">
+                  Đang xử lý: {activeJob.currentItem || '—'} {activeJob.currentFile ? `• ${activeJob.currentFile}` : ''}
+                </div>
+                <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] font-mono border-t border-white/5 pt-2">
+                  {jobHistoryLines.map((line, idx) => (
+                    <div key={idx} className="text-slate-300 truncate">
+                      • {line}
+                    </div>
+                  ))}
+                  {activeJob.errors.map((err, idx) => (
+                    <div key={`err-${idx}`} className="text-rose-400 truncate">
+                      ✕ {err}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setJobPopupOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold cursor-pointer"
+                >
+                  {activeJob.status === 'running' ? 'Thu nhỏ xuống nền' : 'Đóng'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* BOTTOM TERMINAL DRAWER (Resizable drag up/down) */}
       <footer className="shrink-0 border-t border-white/10 bg-[#0b0b12] font-mono text-xs">

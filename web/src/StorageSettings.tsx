@@ -12,13 +12,14 @@ import {
   Save,
   ShieldCheck,
 } from 'lucide-react';
-import type { StorageConfig } from './types';
+import type { JobProgress, StorageConfig } from './types';
 
 interface Props {
   config: StorageConfig;
   onChange: (cfg: StorageConfig) => void;
   onSaved: () => Promise<void>;
   onLog: (msg: string, isError?: boolean) => void;
+  onJobStarted?: (job: JobProgress) => void;
 }
 
 interface FolderItem {
@@ -27,7 +28,7 @@ interface FolderItem {
   path?: string;
 }
 
-export default function StorageSettings({ config, onChange, onSaved, onLog }: Props) {
+export default function StorageSettings({ config, onChange, onSaved, onLog, onJobStarted }: Props) {
   const [section, setSection] = useState<'nas' | 'cloud' | 'autosync'>('nas');
   const [saving, setSaving] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
@@ -215,6 +216,9 @@ export default function StorageSettings({ config, onChange, onSaved, onLog }: Pr
       if (data.status?.lastMessage) {
         setAutoSyncMsg(data.status.lastMessage);
         onLog(data.status.lastMessage);
+      }
+      if (data.job && onJobStarted) {
+        onJobStarted(data.job);
       }
     } finally {
       setSyncingNow(false);

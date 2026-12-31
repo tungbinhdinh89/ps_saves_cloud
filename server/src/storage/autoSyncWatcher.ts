@@ -11,6 +11,7 @@ export interface AutoSyncStatus {
   lastSyncAt: string | null;
   lastSyncedCount: number;
   lastMessage: string;
+  activeJobId?: string;
 }
 
 const status: AutoSyncStatus = {
@@ -74,7 +75,8 @@ export async function runAutoSyncOnce(): Promise<AutoSyncStatus> {
     }
 
     status.lastMessage = `Phát hiện ${changed.length} save mới/thay đổi, đang tự động đồng bộ...`;
-    await backupSavesFromConsole(client, ps5Ip, changed, true, targets);
+    const job = await backupSavesFromConsole(client, ps5Ip, changed, true, targets);
+    status.activeJobId = job.id;
     status.lastSyncAt = new Date().toISOString();
     status.lastSyncedCount = changed.length;
     status.lastMessage = `Đã kích hoạt đồng bộ ${changed.length} save mới lên store mặc định`;
