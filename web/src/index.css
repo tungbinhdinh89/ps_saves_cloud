@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+.bg-garlic-grid {
+  background-color: #08080e;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 36px 36px;
+}

@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+server/node_modules/
+web/node_modules/
+
+# Build outputs
+dist/
+server/dist/
+web/dist/
+ps5-agent/dist/*.elf
+
+# Runtime data, SQLite DB, backups, OAuth tokens & credentials
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

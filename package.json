@@ -1,0 +1,14 @@
+{
+  "name": "ps5-save-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PS5 JB Save Manager & Cloud/NAS Backup/Restore Web App",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix web run dev\"",
+    "build": "npm --prefix server run build && npm --prefix web run build",
+    "start": "npm --prefix server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

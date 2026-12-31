@@ -1,0 +1,11 @@
+services:
+  ps5savecloud:
+    build: .
+    container_name: ps5savecloud
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./data:/app/data
+      # Mount rclone config from host if using Cloud sync:
+      # - ~/.config/rclone:/root/.config/rclone:ro
